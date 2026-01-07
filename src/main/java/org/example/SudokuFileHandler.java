@@ -7,6 +7,7 @@ import org.example.records.SudokuFile;
 import java.io.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public class SudokuFileHandler
 {
@@ -18,63 +19,66 @@ public class SudokuFileHandler
     }
     
     public static Sudoku importFrom(String fileName, int id) {
-        try (FileReader reader = new FileReader(folderPath + fileName + ".json"))
-        {
-            SudokuFile json = gson.fromJson(reader, SudokuFile.class);
-            SudokuEntry entry = json.puzzles().get(id);
-            
-            return new Sudoku(entry.board());
+        Optional<SudokuFile> sudoku = readSudokuFile(fileName);
+        
+        if (sudoku.isPresent()) {
+            return sudoku
+                .map((sudokuFile) -> sudokuFile.puzzles().get(id))
+                .map((sudokuEntry -> new Sudoku(sudokuEntry.board())))
+                .get();
         }
-        catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+        return null;
     }
     
     public static List<Sudoku> importAllFrom(String fileName) {
-        try (FileReader reader = new FileReader(folderPath + fileName + ".json"))
-        {
-            SudokuFile json = gson.fromJson(reader, SudokuFile.class);
-            List<SudokuEntry> entries = json.puzzles();
-            List<Sudoku> result = new ArrayList<>();
-            
-            for (SudokuEntry entry : json.puzzles()) {
-                result.add(new Sudoku(entry.board()));
-            }
-            
-            return result;
+        Optional<SudokuFile> sudoku = readSudokuFile(fileName);
+        if (sudoku.isEmpty()) return null;
+        
+        List<Sudoku> result = new ArrayList<>();
+        
+        for (SudokuEntry entry : sudoku.get().puzzles()) {
+            result.add(new Sudoku(entry.board()));
         }
-        catch (FileNotFoundException e) {
-            throw new RuntimeException(e);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+        
+        return result;
     }
     
     public static void exportTo(String fileName, Sudoku sudoku) {
-        try (FileWriter writer = new FileWriter(folderPath + fileName + ".json"))
-        {
-            SudokuEntry entry = new SudokuEntry(0, sudoku.data);
-            List<SudokuEntry> entries = List.of(entry);
-            gson.toJson(new SudokuFile(entries), writer);
-        }
-        catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+        SudokuEntry entry = new SudokuEntry(0, sudoku.data);
+        SudokuFile sudokuFile = new SudokuFile(List.of(entry));
+        
+        writeSudokuFile(fileName, sudokuFile);
     }
     
     public static void exportAllTo(String fileName, List<Sudoku> sudokus) {
-        try (FileWriter writer = new FileWriter(folderPath + fileName + ".json"))
+        List<SudokuEntry> entries = new ArrayList<>();
+        
+        for (int i = 0; i < sudokus.size(); i++) {
+            entries.add(new SudokuEntry(i, sudokus.get(i).data));
+        }
+        SudokuFile sudokuFile = new SudokuFile(entries);
+        
+        writeSudokuFile(fileName, sudokuFile);
+    }
+    
+    private static Optional<SudokuFile> readSudokuFile(String fileName) {
+        try (FileReader reader = new FileReader(folderPath + fileName + ".json"))
         {
-            List<SudokuEntry> entries = new ArrayList<>();
-            
-            for (int i = 0; i < sudokus.size(); i++) {
-                entries.add(new SudokuEntry(i, sudokus.get(i).data));
-            }
-            
-            gson.toJson(new SudokuFile(entries), writer);
+            return Optional.of(gson.fromJson(reader, SudokuFile.class));
         }
         catch (IOException e) {
-            throw new RuntimeException(e);
+            System.err.println("No se pudo leer archivo .json de sudoku: " + e.getMessage());
+        }
+        
+        return Optional.empty();
+    }
+    
+    private static void writeSudokuFile(String fileName, SudokuFile sudokuFile) {
+        try (FileWriter writer = new FileWriter(folderPath + fileName + ".json")) {
+            gson.toJson(sudokuFile, writer);
+        }
+        catch (IOException e) {
+            System.err.println("No se pudo escribir sudoku en archivo .json: " + e.getMessage());
         }
     }
 }
